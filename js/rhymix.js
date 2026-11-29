@@ -177,11 +177,16 @@
 			}, response => {
 				if (response && response.document_srl && bridge.primaryInput) {
 					bridge.primaryInput.value = response.document_srl;
+					bridge.config.uploadTargetSrl = response.document_srl;
 				}
-				if (typeof window.reloadUploader === 'function') window.reloadUploader(bridge.sequence);
+				refreshUploader(bridge.sequence);
 			});
 		}
 		return savedContent.value;
+	}
+
+	function absoluteUploadUrl(url) {
+		return new URL(normalizeRhymixUrl(url), new URL(window.request_uri || document.baseURI, document.baseURI)).href;
 	}
 
 	function uploadErrorMessage(detail = '') {
@@ -194,16 +199,15 @@
 		return detail ? `${message}\n${detail}` : message;
 	}
 
-	function refreshUploader(sequence, response, attempt = 0) {
+	function refreshUploader(sequence, attempt = 0) {
 		if (!window.jQuery) return;
 		const container = window.jQuery(`#xefu-container-${sequence}`);
 		if (!container.length) return;
-		const instance = container.data('instance');
+		const instance = container.data('xefu-instance');
 		if (instance && typeof instance.loadFilelist === 'function') {
-			container.data('editorStatus', response);
-			instance.loadFilelist(container, true);
+			instance.loadFilelist(container);
 		} else if (attempt < 20) {
-			window.setTimeout(() => refreshUploader(sequence, response, attempt + 1), 100);
+			window.setTimeout(() => refreshUploader(sequence, attempt + 1), 100);
 		}
 	}
 
@@ -214,26 +218,28 @@
 			const config = bridge.config;
 
 			xhr.open('POST', window.request_uri || window.location.pathname || '/', true);
-			xhr.responseType = 'json';
+			xhr.setRequestHeader('Accept', 'application/json');
 			xhr.withCredentials = true;
 			xhr.addEventListener('error', () => reject(uploadErrorMessage()));
 			xhr.addEventListener('abort', () => reject(uploadErrorMessage()));
 			xhr.addEventListener('load', () => {
-				let response = xhr.response;
-				if (!response) {
-					try {
-						response = JSON.parse(xhr.responseText || 'null');
-					} catch (error) {
-						reject(uploadErrorMessage());
-						return;
-					}
+				let response;
+				try {
+					response = JSON.parse(xhr.responseText);
+				} catch (error) {
+					reject(uploadErrorMessage());
+					return;
 				}
 				if (!response || Number(response.error) !== 0 || !response.download_url) {
 					reject(response && response.message ? response.message : uploadErrorMessage());
 					return;
 				}
 
-				refreshUploader(bridge.sequence, response);
+				if (response.upload_target_srl) {
+					bridge.primaryInput.value = response.upload_target_srl;
+					bridge.config.uploadTargetSrl = response.upload_target_srl;
+				}
+				refreshUploader(bridge.sequence);
 				resolve(response);
 			});
 
@@ -280,7 +286,7 @@
 	function createImageUploadHandler(bridge) {
 		return (blobInfo, progress) => uploadFile(blobInfo.blob(), bridge, progress).then(response => {
 			applyUploadMetadata(bridge, response);
-			return normalizeRhymixUrl(response.download_url);
+			return absoluteUploadUrl(response.download_url);
 		});
 	}
 
@@ -299,7 +305,7 @@
 						metadata.alt = String(response.source_filename || file.name || '');
 						applyUploadMetadata(bridge, response);
 					}
-					callback(normalizeRhymixUrl(response.download_url), metadata);
+					callback(absoluteUploadUrl(response.download_url), metadata);
 				}).catch(error => {
 					bridge.editor.notificationManager.open({
 						text: String(error && error.message || error),
@@ -365,9 +371,38 @@
 		bridge.sync();
 	}
 
+	// XE's attachment panel asks the editor for a CKEditor 4 style collection.
+	function attachmentDocument(bridge) {
+		return {
+			find(selector) {
+				const images = Array.from(bridge.editor.getBody().querySelectorAll(selector));
+				return {
+					count: () => images.length,
+					getItem(index) {
+						const image = images[index];
+						const remove = () => {
+							removeDeletedFiles(bridge, [image.getAttribute('data-file-srl')]);
+						};
+						return {
+							getAttribute: name => image.getAttribute(name),
+							remove,
+							getParent: () => ({
+								getHtml: () => image.parentNode?.innerHTML,
+								getChildren: () => image.parentNode?.children,
+								getChildCount: () => image.parentNode?.childNodes.length || 0,
+								remove,
+							}),
+						};
+					},
+				};
+			},
+		};
+	}
+
 	function createCompat(bridge) {
 		return {
 			mode: 'wysiwyg',
+			document: attachmentDocument(bridge),
 			getData: () => bridge.sync(),
 			setData: html => {
 				bridge.editor.setContent(removeEmptyImageFigures(html));
@@ -676,7 +711,7 @@
 		const primaryInput = findNamedControl(form, config.primaryKeyName);
 		const contentInput = findNamedControl(form, config.contentKeyName);
 		const target = wrapper.querySelector('.rx-tinymce8__source');
-		if (!contentInput) throw new Error(`The Rhymix content field "${config.contentKeyName}" was not found.`);
+		if (!contentInput) throw new Error(`The XE content field "${config.contentKeyName}" was not found.`);
 		if (!target) throw new Error('The TinyMCE source element was not found.');
 
 		const bridge = {
@@ -697,6 +732,9 @@
 			},
 		};
 		registry[sequence] = bridge;
+		// XE may receive the attachment list while the editor is still initializing.
+		window.editorRelKeys = window.editorRelKeys || [];
+		window.editorRelKeys[sequence] = { primary: bridge.primaryInput, content: contentInput };
 		installFileDeleteBridge();
 
 		form.setAttribute('editor_sequence', String(sequence));

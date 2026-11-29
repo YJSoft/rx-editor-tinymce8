@@ -2,8 +2,8 @@
 <skin version="0.2">
 	<title xml:lang="en">TinyMCE 8</title>
 	<title xml:lang="ko">TinyMCE 8</title>
-	<description xml:lang="en">TinyMCE 8 editor skin for Rhymix</description>
-	<description xml:lang="ko">라이믹스용 TinyMCE 8 에디터 스킨</description>
+	<description xml:lang="en">TinyMCE 8 editor skin for XpressEngine 1</description>
+	<description xml:lang="ko">XE1용 TinyMCE 8 에디터 스킨</description>
 	<version>0.1.4</version>
 	<date>2026-11-29</date>
 	<author email_address="yjsoft@yjsoft.xyz">

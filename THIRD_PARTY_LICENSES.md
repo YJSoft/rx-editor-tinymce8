@@ -1,6 +1,6 @@
 # Third-party software
 
-## TinyMCE 8.8.0
+## TinyMCE 8.11.0
 
 - Copyright (c) 2025 Ephox Corporation DBA Tiny Technologies, Inc.
 - Source: https://github.com/tinymce/tinymce

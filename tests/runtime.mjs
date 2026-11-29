@@ -80,7 +80,7 @@ const secondConfig = editorConfig({
 
 const pageHtml = `<!doctype html>
 <html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<link rel="stylesheet" href="/css/rhymix.scss">
+<link rel="stylesheet" href="/css/xe.css">
 <style>body{margin:16px}.fixture{max-width:980px;margin:0 auto 24px}.fixture>textarea[name=content]{display:none}</style>
 </head><body>
 ${fixture(301, firstConfig, '<p>Initial <strong>content</strong></p><p><img src="/files/component.png" editor_component="poll_maker" poll_srl="77"></p>')}
@@ -194,7 +194,7 @@ try {
 			hiddenSecond: second.wrapper.classList.contains('rx-tinymce8--toolbar-hidden'),
 		};
 	});
-	assert.equal(integration.version, '8.8.0');
+	assert.equal(integration.version, JSON.parse(await readFile(resolve(skinRoot, 'package.json'), 'utf8')).dependencies.tinymce);
 	assert.match(integration.firstContent, /Initial/);
 	assert.match(integration.secondContent, /두 번째 편집기/);
 	assert.equal(integration.firstUseEditor, 'Y');
@@ -273,7 +273,7 @@ try {
 		bridge.editor.insertContent(`<p><img src="${url}"></p>`);
 		return url;
 	});
-	assert.equal(uploadResult, '/files/uploaded.png?download=1&token=2');
+	assert.equal(uploadResult, baseUrl + '/files/uploaded.png?download=1&token=2');
 	await page.waitForFunction(() => _getCkeInstance(301).getData().includes('data-file-srl="901"'));
 	assert.match(await page.evaluate(() => _getCkeInstance(301).getData()), /editor_component="image_link"/);
 
